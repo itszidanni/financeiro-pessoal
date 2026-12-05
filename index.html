@@ -155,6 +155,7 @@
     .setup-banner code{background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:2px 6px;color:var(--text);font-family:monospace;font-size:11px}
     .month-bar{display:flex;gap:9px;margin-bottom:11px;align-items:center}
     .month-bar input{flex:1;min-width:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:10px 11px;outline:0;min-height:40px}
+    .accordion.done{opacity:.55}
     .rng{flex:1;display:grid;gap:4px;font-size:10px;color:var(--muted)}
     .summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
     .summary div{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px}
@@ -239,6 +240,7 @@
           <button class="filter" data-filter="Entregue">Entregue</button>
           <button class="filter" data-filter="Quitado">Quitado</button>
         </div>
+        <div class="filters" id="tipo-filters"></div>
         <div id="sales-list"><div class="empty"><span>◫</span>Nenhuma venda encontrada</div></div>
       </section>
 
@@ -267,6 +269,7 @@
       <div class="form-grid">
         <div class="field"><label for="cliente">Cliente *</label><input id="cliente" required placeholder="Nome do cliente"></div>
         <div class="field"><label for="whatsapp">WhatsApp</label><input id="whatsapp" inputmode="tel" placeholder="(21) 99999-9999"></div>
+        <div class="field"><label for="tipo">Tipo</label><select id="tipo"><option>Venda</option><option>Corrida</option><option>Empréstimo</option><option>Contrato</option></select></div>
         <div class="field"><label for="modelo">Produto / Modelo *</label><input id="modelo" required placeholder="Ex: iPhone 16 Pro Max"></div>
         <div class="field" id="valor-field"><label for="valor">Valor de venda *</label><input id="valor" required type="number" min="0" step="0.01" placeholder="0,00"></div>
         <div class="field"><label for="custo">Custo / investimento</label><input id="custo" type="number" min="0" step="0.01" placeholder="Vazio = só lucro"></div>
@@ -314,12 +317,13 @@
           <div class="field"><label for="periodicidade">Vencimento das parcelas</label>
             <select id="periodicidade">
               <option value="mensal">Mensal — mesmo dia do mês (data fixa)</option>
-              <option value="util1">1º dia útil de cada mês</option>
+              <option value="util">Dia útil do mês (você escolhe qual)</option>
               <option value="semana">Dia da semana fixo (toda semana)</option>
               <option value="7">A cada 7 dias</option>
               <option value="15">A cada 15 dias</option>
             </select>
           </div>
+          <div class="field" id="util-field" style="display:none"><label for="dia-util">Qual dia útil? (5 = 5º dia útil)</label><input id="dia-util" type="number" min="1" max="20" step="1" value="5"></div>
           <div class="field" id="semana-field" style="display:none"><label for="dia-semana">Dia da semana</label>
             <select id="dia-semana">
               <option value="1">Segunda</option><option value="2">Terça</option><option value="3">Quarta</option>
@@ -328,6 +332,7 @@
           </div>
         </div>
         <div class="installment-total">Valor de venda calculado <strong id="calculated-total">R$ 0,00</strong></div>
+        <div id="parcelas-preview" style="margin-top:8px;font-size:11px;color:var(--muted);line-height:1.6"></div>
       </div>
       <div class="form-actions">
         <button type="button" class="secondary" id="cancel-modal">Cancelar</button>
@@ -364,7 +369,7 @@
 
     const db = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
-    let vendas = [], activeFilter = 'Todos', searchText = '', monthFilter = '', fromDate = '', toDate = '', toastTimer;
+    let vendas = [], activeFilter = 'Todos', searchText = '', monthFilter = '', fromDate = '', toDate = '', tipoFilter = '', toastTimer;
 
     const $ = id => document.getElementById(id);
     const fmt = n => Number(n || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
@@ -447,9 +452,9 @@
       if (fromDate || toDate) return { from: fromDate || '0000-01-01', to: toDate || '9999-12-31' };
       return monthFilter ? { from: monthFilter + '-01', to: monthFilter + '-31' } : null;
     }
-    function inMonth(v) { const r = periodRange(), d = String(v.data || '').slice(0, 10); return !r || (d >= r.from && d <= r.to); }
+    function inMonth(v) { const r = periodRange(); return !r || inRange(v.data, r) || receipts(v).some(x => inRange(x.d, r)) || expectedReceipts(v).some(x => inRange(x.d, r)); }
     function matchesFilter(v) {
-      if (!inMonth(v)) return false;
+      if (!inMonth(v) || !byTipo(v)) return false;
       if (activeFilter === 'Todos') return true;
       if (activeFilter === 'Atrasados') return (v.parcelas || []).some(p => !p.pago && days(p.vencimento) < 0);
       if (DUE[activeFilter]) return (v.parcelas || []).some(p => !p.pago && DUE[activeFilter](days(p.vencimento)));
@@ -458,17 +463,27 @@
       return v.status === activeFilter;
     }
     function renderSummary() {
-      const list = vendas.filter(inMonth).filter(v => v.status !== 'Cancelado');
-      const total = list.reduce((s, v) => s + v.valor, 0);
-      const rec = list.reduce((s, v) => s + confirmedAmount(v), 0);
-      const rg = periodRange();
-      const lucro = vendas.reduce((s, v) => s + realizedProfit(v, rg).profit, 0);
-      const entrou = vendas.filter(v => v.status !== 'Cancelado').reduce((s, v) => s + receipts(v).filter(x => { const d = String(x.d).slice(0, 10); return !rg || (d >= rg.from && d <= rg.to); }).reduce((a, x) => a + x.a, 0), 0);
-      const label = (fromDate || toDate) ? (fromDate && toDate ? `${dateText(fromDate)} a ${dateText(toDate)}` : fromDate ? `A partir de ${dateText(fromDate)}` : `Até ${dateText(toDate)}`) : monthFilter ? new Date(monthFilter + '-15T12:00:00').toLocaleDateString('pt-BR', { month:'long', year:'numeric' }) : 'Todos os meses';
-      $('month-summary').innerHTML = `<div><span>${label}</span><b>${list.length} ${list.length === 1 ? 'venda' : 'vendas'}</b></div><div><span>Total vendido</span><b>${fmt(total)}</b></div><div><span>Recebido (dessas vendas)</span><b style="color:var(--green)">${fmt(rec)}</b></div><div><span>Pendente</span><b style="color:var(--yellow)">${fmt(Math.max(total - rec, 0))}</b></div><div><span>Entrou no período</span><b>${fmt(entrou)}</b></div><div><span>Lucro líquido realizado</span><b style="color:var(--blue)">${fmt(lucro)}</b></div>`;
+      const r = periodRange(), base = vendas.filter(byTipo).filter(v => v.status !== 'Cancelado');
+      const listed = base.filter(inMonth);
+      const total = base.filter(v => inRange(v.data, r)).reduce((s, v) => s + v.valor, 0);
+      const entrou = base.reduce((s, v) => s + receipts(v).filter(x => inRange(x.d, r)).reduce((a, x) => a + x.a, 0), 0);
+      const areceber = base.reduce((s, v) => s + expectedReceipts(v).filter(x => inRange(x.d, r)).reduce((a, x) => a + x.a, 0), 0);
+      const lucro = base.reduce((s, v) => s + realizedProfit(v, r).profit, 0);
+      const previsto = base.reduce((s, v) => s + expectedProfit(v, r), 0);
+      const label = (fromDate || toDate) ? (fromDate && toDate ? `${dateText(fromDate)} a ${dateText(toDate)}` : fromDate ? `A partir de ${dateText(fromDate)}` : `Até ${dateText(toDate)}`) : monthFilter ? new Date(monthFilter + '-15T12:00:00').toLocaleDateString('pt-BR', { month:'long', year:'numeric' }) : 'Todos os períodos';
+      $('month-summary').innerHTML = `<div><span>${label}</span><b>${listed.length} ${listed.length === 1 ? 'venda' : 'vendas'}</b></div><div><span>Vendido (data da venda)</span><b>${fmt(total)}</b></div><div><span>Entrou no período</span><b>${fmt(entrou)}</b></div><div><span>A receber no período</span><b style="color:var(--yellow)">${fmt(areceber)}</b></div><div><span>Lucro líquido realizado</span><b style="color:var(--blue)">${fmt(lucro)}</b></div><div><span>Lucro a realizar (previsto)</span><b style="color:var(--green)">${fmt(previsto)}</b></div>`;
+    }
+    function periodLine(v) {
+      const r = periodRange();
+      if (!r || !isInstallmentSale(v)) return '';
+      const ps = (v.parcelas || []).filter(p => inRange(p.pago ? (p.data_pagamento || p.vencimento) : p.vencimento, r));
+      if (!ps.length) return '';
+      const pagas = ps.filter(p => p.pago).length, sum = ps.reduce((a, p) => a + moneyOrZero(p.valor), 0);
+      return `<div class="installment-line"><span>No período: <b>${ps.length} ${ps.length === 1 ? 'parcela' : 'parcelas'}</b> (${pagas} ${pagas === 1 ? 'paga' : 'pagas'})</span><span>${fmt(sum)}</span></div>`;
     }
     function renderSales() {
       renderSummary();
+      $('tipo-filters').innerHTML = ['Todos os tipos','Venda','Corrida','Empréstimo','Contrato'].map(t => `<button class="filter ${(t === tipoFilter || (t === 'Todos os tipos' && !tipoFilter)) ? 'active' : ''}" data-tipo="${t}">${t}</button>`).join('');
       $('filters').innerHTML = filters.map(f => `<button class="filter ${f === activeFilter ? 'active' : ''}" data-filter="${f}">${f}</button>`).join('');
       const list = vendas.filter(matchesFilter).filter(v => `${v.cliente} ${v.modelo}`.toLowerCase().includes(searchText.toLowerCase())).sort((a, b) => (b.ts || 0) - (a.ts || 0));
       $('sales-count').textContent = `${list.length} ${list.length === 1 ? 'venda' : 'vendas'}`;
@@ -483,11 +498,12 @@
             </div>
             <div class="sale-meta">
               <span>${dateText(v.data)}</span><i class="meta-divider">•</i>
-              <span>${esc(v.pagamento || '—')}</span>
+              <span>${esc(v.pagamento || '—')}</span><i class="meta-divider">•</i><span>${esc(v.tipo || 'Venda')}</span>
               ${v.origem ? `<i class="meta-divider">•</i><span>${esc(v.origem)}</span>` : ''}
               ${statusBadge(v.status)}${dueBadge(v)}
             </div>
             ${total ? `<div class="installment-line"><span>${esc(v.pagamento)} · <b>${paid}/${total} pagas</b></span><span>Entrada ${fmt(v.entrada)}</span></div>` : ''}
+            ${periodLine(v)}
             <span class="expand-hint">Toque para ver detalhes e ações</span>
           </div>
           <div class="card-details">
@@ -512,6 +528,7 @@
       if (d <= 3) return 'near';
       return '';
     }
+    const isDone = v => (v.parcelas || []).length > 0 && v.parcelas.every(p => p.pago);
     let parcelFilter = 'Todas', customDays = '';
     function parcelTest() {
       if (customDays !== '') { const n = Number(customDays); return d => d === n; }
@@ -520,7 +537,7 @@
     function renderInstallments() {
       $('p-filters').innerHTML = ['Todas','Atrasadas','Hoje','Em 1 dia','Em 2 dias','Em 3 dias','Até 7 dias'].map(f => `<button class="filter ${f === parcelFilter && customDays === '' ? 'active' : ''}" data-pfilter="${f}">${f}</button>`).join('');
       const test = parcelTest();
-      const list = vendas.filter(isInstallmentSale).filter(v => !test || (v.parcelas || []).some(p => !p.pago && test(days(p.vencimento)))).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      const list = vendas.filter(isInstallmentSale).filter(v => !test || (v.parcelas || []).some(p => !p.pago && test(days(p.vencimento)))).sort((a, b) => (isDone(a) - isDone(b)) || ((b.ts || 0) - (a.ts || 0)));
       if (test) {
         const m = list.flatMap(v => (v.parcelas || []).filter(p => !p.pago && test(days(p.vencimento))));
         $('installment-count').textContent = `${m.length} ${m.length === 1 ? 'parcela' : 'parcelas'} · ${fmt(m.reduce((a, p) => a + moneyOrZero(p.valor), 0))}`;
@@ -528,7 +545,7 @@
       $('installments-list').innerHTML = list.length ? list.map(v => {
         const [paid, total] = installmentProgress(v);
         const rest = (v.parcelas || []).filter(p => !p.pago).reduce((s, p) => s + moneyOrZero(p.valor), 0);
-        return `<article class="accordion ${test ? 'open' : ''}">
+        return `<article class="accordion ${test ? 'open' : ''} ${isDone(v) ? 'done' : ''}">
           <button class="acc-head">
             <div><b>${esc(v.cliente)}</b><span>${esc(v.modelo)} · ${esc(v.pagamento)}</span></div>
             <div class="acc-value"><b>${paid}/${total} pagas</b><span>${fmt(rest)} restante</span></div>
@@ -667,13 +684,15 @@
       if (v) {
         $('sale-id').value = v.id;
         ['cliente','whatsapp','modelo','valor','custo','data','origem','pagamento','status','obs','entrada'].forEach(k => $(k).value = v[k] ?? '');
+        $('tipo').value = v.tipo || 'Venda';
         if (v.parcelas?.length) {
           $('parcela-valor').value = v.parcelas[0].valor;
           $('parcelas-num').value = v.parcelas.length;
           $('primeira-parcela').value = v.parcelas[0].vencimento;
           const interval = v.parcelas.length > 1 ? daysBetween(v.parcelas[0].vencimento, v.parcelas[1].vencimento) : 30;
           const p0 = v.parcelas[0];
-          $('periodicidade').value = p0.regra || ([7, 15].includes(interval) ? String(interval) : 'mensal');
+          $('periodicidade').value = p0.regra === 'util1' ? 'util' : (p0.regra || ([7, 15].includes(interval) ? String(interval) : 'mensal'));
+          $('dia-util').value = p0.dia_util || (p0.regra === 'util1' ? 1 : 5);
           if (p0.dia_semana != null) $('dia-semana').value = String(p0.dia_semana);
         }
       }
@@ -682,6 +701,13 @@
     }
 
     function daysBetween(a, b) { return Math.round((parseDate(b) - parseDate(a)) / 86400000); }
+    function updatePreview() {
+      const el = $('parcelas-preview');
+      try {
+        const ps = buildInstallments();
+        el.innerHTML = ps.length ? 'Vencimentos: <b>' + ps.slice(0, 12).map(p => dateText(p.vencimento)).join(' · ') + (ps.length > 12 ? ' …' : '') + '</b>' : '';
+      } catch { el.textContent = ''; }
+    }
     function closeModal() { $('sale-modal').classList.remove('open'); }
 
     function updateInstallmentTotal() {
@@ -694,11 +720,12 @@
       const on = ['Boleto','Parcelado'].includes($('pagamento').value);
       $('installment-extras').classList.toggle('show', on);
       $('semana-field').style.display = $('periodicidade').value === 'semana' ? '' : 'none';
+      $('util-field').style.display = $('periodicidade').value === 'util' ? '' : 'none';
       $('valor-field').style.display = on ? 'none' : '';
       $('status-field').style.display = on ? 'none' : '';
       $('valor').disabled = on; $('valor').required = !on;
       $('status').disabled = on;
-      if (on) updateInstallmentTotal();
+      if (on) { updateInstallmentTotal(); updatePreview(); }
     }
 
     // <helpers>
@@ -740,6 +767,32 @@
       });
       return { profit, left };
     }
+    function inRange(d, r) { const x = String(d || '').slice(0, 10); return !r || (x >= r.from && x <= r.to); }
+    function byTipo(v) { return !tipoFilter || (v.tipo || 'Venda') === tipoFilter; }
+    function expectedReceipts(v) {
+      if (v.status === 'Cancelado') return [];
+      if (isInstallmentSale(v)) return (v.parcelas || []).filter(p => !p.pago).map(p => ({ d: p.vencimento, a: moneyOrZero(p.valor) })).sort((x, y) => String(x.d).localeCompare(String(y.d)));
+      return ['Pendente','Parcial'].includes(v.status) ? [{ d: v.data, a: v.valor }] : [];
+    }
+    // lucro previsto: o que ainda vai entrar no período, depois de recuperar o custo que falta
+    function expectedProfit(v, r) {
+      if (v.status === 'Cancelado') return 0;
+      let left = realizedProfit(v, null).left, profit = 0;
+      expectedReceipts(v).forEach(({ d, a }) => {
+        const take = Math.min(left, a);
+        left -= take;
+        if (inRange(d, r)) profit += a - take;
+      });
+      return profit;
+    }
+    function nthBusinessDay(y, m, n) {
+      const d = new Date(y, m, 1, 12), hol = holidaySet(d.getFullYear());
+      let c = 0;
+      for (;;) {
+        if (d.getDay() !== 0 && d.getDay() !== 6 && !hol.has(iso(d).slice(5)) && ++c === n) return d;
+        d.setDate(d.getDate() + 1);
+      }
+    }
     // </helpers>
 
     function buildInstallments() {
@@ -748,13 +801,15 @@
       const rule = $('periodicidade').value, wd = Number($('dia-semana').value);
       if (!value || !total || !first) throw new Error('Preencha os detalhes do parcelamento.');
       const base = parseDate(first);
+      const nUtil = Math.max(1, Math.min(20, Number($('dia-util').value) || 5));
+      const shiftUtil = nthBusinessDay(base.getFullYear(), base.getMonth(), nUtil) < base ? 1 : 0;
       return Array.from({ length: total }, (_, i) => {
         let d;
         if (rule === 'mensal') d = addMonthsClamped(base, i, base.getDate());
-        else if (rule === 'util1') d = i === 0 ? new Date(base) : firstBusinessDay(base.getFullYear(), base.getMonth() + i);
+        else if (rule === 'util') d = nthBusinessDay(base.getFullYear(), base.getMonth() + shiftUtil + i, nUtil);
         else if (rule === 'semana') { d = new Date(base); d.setDate(d.getDate() + ((wd - base.getDay() + 7) % 7) + 7 * i); }
         else { d = new Date(base); d.setDate(d.getDate() + Number(rule) * i); }
-        return { numero: i + 1, total, vencimento: iso(d), valor: value, pago: false, data_pagamento: null, regra: rule, dia_semana: wd };
+        return { numero: i + 1, total, vencimento: iso(d), valor: value, pago: false, data_pagamento: null, regra: rule, dia_semana: wd, dia_util: nUtil };
       });
     }
 
@@ -777,6 +832,7 @@
         pagamento: $('pagamento').value,
         status: isInstallment ? (entrada > 0 ? 'Parcial' : 'Pendente') : $('status').value,
         origem: $('origem').value,
+        tipo: $('tipo').value,
         obs: $('obs').value.trim(),
         entrada,
         parcelas,
@@ -807,6 +863,8 @@
         document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === name + '-view'));
         return;
       }
+      const tf = e.target.closest('[data-tipo]');
+      if (tf) { tipoFilter = tf.dataset.tipo === 'Todos os tipos' ? '' : tf.dataset.tipo; renderSales(); return; }
       const pf = e.target.closest('[data-pfilter]');
       if (pf) { parcelFilter = pf.dataset.pfilter; customDays = ''; $('custom-days').value = ''; renderInstallments(); return; }
       const filter = e.target.closest('[data-filter]');
@@ -840,6 +898,7 @@
     $('pagamento').addEventListener('change', toggleExtras);
     $('periodicidade').addEventListener('change', toggleExtras);
     ['entrada','parcela-valor','parcelas-num'].forEach(id => $(id).addEventListener('input', updateInstallmentTotal));
+    ['primeira-parcela','dia-semana','dia-util','parcela-valor','parcelas-num'].forEach(id => $(id).addEventListener('input', updatePreview));
     $('search').addEventListener('input', e => { searchText = e.target.value; renderSales(); });
     $('month-filter').addEventListener('input', e => { monthFilter = e.target.value; fromDate = toDate = ''; $('date-from').value = $('date-to').value = ''; renderSales(); });
     ['date-from','date-to'].forEach(id => $(id).addEventListener('input', () => { fromDate = $('date-from').value; toDate = $('date-to').value; monthFilter = ''; $('month-filter').value = ''; renderSales(); }));
