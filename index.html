@@ -121,7 +121,7 @@
     .undo{background:transparent;border:1px solid #ff4d6a70;color:#ff8799;font-size:10px;border-radius:7px;padding:7px 8px}
     .empty { color:var(--muted); font-size:13px; text-align:center; padding:35px 18px; }
     .empty span{display:block;font-size:30px;margin-bottom:10px}
-    .bottom-nav { position:fixed; z-index:10; bottom:0; left:0; right:0; height:calc(65px + env(safe-area-inset-bottom)); padding:7px max(13px,calc((100vw - 760px)/2 + 13px)) calc(7px + env(safe-area-inset-bottom)); background:#111119f2; backdrop-filter:blur(16px); border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(3,1fr); }
+    .bottom-nav { position:fixed; z-index:10; bottom:0; left:0; right:0; height:calc(65px + env(safe-area-inset-bottom)); padding:7px max(13px,calc((100vw - 760px)/2 + 13px)) calc(7px + env(safe-area-inset-bottom)); background:#111119f2; backdrop-filter:blur(16px); border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(4,1fr); }
     .nav-btn { background:transparent; border:0; color:var(--muted); border-radius:10px; padding:5px; display:grid; place-items:center; gap:2px; font-size:10px; }
     .nav-btn i{font-style:normal;font-size:19px;line-height:18px}
     .nav-btn.active{color:var(--blue);background:#4d9fff10}
@@ -156,6 +156,18 @@
     .month-bar{display:flex;gap:9px;margin-bottom:11px;align-items:center}
     .month-bar input{flex:1;min-width:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:10px 11px;outline:0;min-height:40px}
     .accordion.done{opacity:.55}
+    .late-value .cobrar{margin-top:6px}
+    .mini{background:var(--surface-3);border:0;color:var(--muted);font-size:10px;border-radius:7px;padding:7px 8px}
+    .parcel-info small{display:inline;color:var(--red);font-size:10px}
+    .bar{height:10px;border-radius:6px;background:var(--surface-3);overflow:hidden;display:flex}
+    .bar i{display:block;height:100%}
+    .rep-row{display:grid;grid-template-columns:44px 1fr 100px;gap:8px;align-items:center;font-size:11px;padding:6px 0;color:var(--muted)}
+    .rep-row b{color:var(--text);text-align:right;font-size:11px}
+    .rep-row small{display:block;color:var(--green);font-weight:400;font-size:9px}
+    .rep-pad{padding:0 14px 12px}
+    .warn{background:#ffbe2e15;border:1px solid #ffbe2e40;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:12px;color:var(--yellow);display:none;align-items:center;justify-content:space-between;gap:10px}
+    .warn button{border:0;border-radius:8px;padding:8px 10px;background:var(--yellow);color:#000;font-weight:700;font-size:11px;white-space:nowrap}
+    #goal{width:120px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:12px;outline:0}
     .rng{flex:1;display:grid;gap:4px;font-size:10px;color:var(--muted)}
     .summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
     .summary div{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px}
@@ -204,6 +216,7 @@
             Abra o arquivo HTML e substitua <code>COLE_SUA_URL_AQUI</code> e <code>COLE_SUA_CHAVE_AQUI</code> pelas credenciais do seu projeto Supabase.
           </div>
         </div>
+        <div class="warn" id="backup-warn"><span id="backup-msg"></span><button type="button" id="backup-now">Exportar agora</button></div>
         <div class="section-head"><h2>Visão geral</h2><span id="month-label"></span></div>
         <div class="kpis" id="kpis">
           <div class="kpi green"><span class="label">Recebido</span><strong>R$&nbsp;0,00</strong></div>
@@ -213,7 +226,7 @@
           <div class="kpi yellow"><span class="label">Parcelas em aberto</span><strong>R$&nbsp;0,00</strong><span class="sub">0 parcelas</span></div>
         </div>
         <div class="panel">
-          <div class="panel-title"><h3>⚠ Cobranças atrasadas</h3><span class="danger-count" id="late-count">0 em atraso</span></div>
+          <div class="panel-title"><h3>📅 Cobranças de hoje</h3><span class="danger-count" id="late-count">0 em atraso</span></div>
           <div id="late-list"><div class="empty"><span>✓</span>Nenhuma cobrança atrasada</div></div>
         </div>
         <div class="panel">
@@ -250,6 +263,13 @@
         <div class="month-bar"><input type="number" id="custom-days" inputmode="numeric" min="0" placeholder="Vence em quantos dias? (ex: 5)"></div>
         <div id="installments-list"><div class="empty"><span>◌</span>Nenhum boleto ou parcelado</div></div>
       </section>
+      <section class="view" id="relatorios-view">
+        <div class="section-head"><h2>Relatórios</h2><span id="rep-month"></span></div>
+        <div class="panel" style="margin-top:0"><div class="panel-title"><h3>🎯 Meta do mês</h3><input id="goal" type="number" inputmode="decimal" placeholder="Meta R$"></div><div class="rep-pad" id="goal-box"></div></div>
+        <div class="panel"><div class="panel-title"><h3>Lucro mês a mês</h3></div><div class="rep-pad" id="rep-months"></div></div>
+        <div class="panel"><div class="panel-title"><h3>Lucro por tipo</h3></div><div class="rep-pad" id="rep-tipos"></div></div>
+        <div class="panel"><div class="panel-title"><h3>Quem mais atrasa</h3></div><div class="rep-pad" id="rep-rank"></div></div>
+      </section>
     </main>
   </div>
 
@@ -257,6 +277,7 @@
     <button class="nav-btn active" data-view="dashboard"><i>⌂</i>Dashboard</button>
     <button class="nav-btn" data-view="vendas"><i>◫</i>Vendas</button>
     <button class="nav-btn" data-view="parcelas"><i>◌</i>Parcelas</button>
+    <button class="nav-btn" data-view="relatorios"><i>▤</i>Relatórios</button>
   </nav>
 
   <div class="modal" id="sale-modal">
@@ -353,6 +374,21 @@
     </form>
   </div>
 
+  <div class="modal" id="parcel-modal">
+    <form class="modal-box" id="parcel-form">
+      <div class="modal-head"><h2 id="pm-title">Editar parcela</h2><button type="button" class="close" id="pm-close">×</button></div>
+      <input type="hidden" id="pm-sale"><input type="hidden" id="pm-no">
+      <div class="form-grid">
+        <div class="field"><label for="pm-venc">Vencimento</label><input id="pm-venc" type="date" required></div>
+        <div class="field"><label for="pm-valor">Valor da parcela</label><input id="pm-valor" type="number" min="0" step="0.01" required></div>
+        <div class="field"><label for="pm-acr">Multa / juros de atraso</label><input id="pm-acr" type="number" min="0" step="0.01" placeholder="0,00"></div>
+        <div class="field"><label for="pm-rec">Receber agora</label><input id="pm-rec" type="number" min="0" step="0.01" placeholder="0,00"></div>
+      </div>
+      <div class="installment-total" id="pm-info"></div>
+      <div class="form-actions"><button type="button" class="secondary" id="pm-cancel">Cancelar</button><button class="save" type="submit">Salvar</button></div>
+    </form>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -399,12 +435,12 @@
     function isInstallmentSale(v) { return ['Boleto','Parcelado'].includes(v.pagamento); }
     function confirmedAmount(v) {
       return isInstallmentSale(v)
-        ? moneyOrZero(v.entrada) + (v.parcelas || []).filter(p => p.pago).reduce((sum, p) => sum + moneyOrZero(p.valor), 0)
+        ? moneyOrZero(v.entrada) + (v.parcelas || []).reduce((sum, p) => sum + recv(p), 0)
         : ['Pago','Quitado','Entregue'].includes(v.status) ? v.valor : 0;
     }
     function installmentStatus(v, parcelas) {
       if (parcelas.length && parcelas.every(p => p.pago)) return 'Quitado';
-      return moneyOrZero(v.entrada) > 0 || parcelas.some(p => p.pago) ? 'Parcial' : 'Pendente';
+      return moneyOrZero(v.entrada) > 0 || parcelas.some(p => p.pago || recv(p) > 0) ? 'Parcial' : 'Pendente';
     }
     function nextUnpaid(v) {
       return (v.parcelas || []).filter(p => !p.pago).sort((a, b) => a.vencimento.localeCompare(b.vencimento))[0];
@@ -431,7 +467,7 @@
       const ym = isoToday().slice(0, 7), rp = vendas.map(v => realizedProfit(v, ym));
       const netMonth = rp.reduce((a, x) => a + x.profit, 0), toRecover = rp.reduce((a, x) => a + x.left, 0);
       const open = vendas.flatMap(v => (v.parcelas || []).filter(p => !p.pago));
-      const late = vendas.flatMap(v => (v.parcelas || []).filter(p => !p.pago && days(p.vencimento) < 0).map(p => ({ v, p, d: Math.abs(days(p.vencimento)) }))).sort((a, b) => b.d - a.d);
+      const hoje = vendas.flatMap(v => (v.parcelas || []).filter(p => !p.pago && days(p.vencimento) <= 1).map(p => ({ v, p, n: days(p.vencimento) }))).sort((a, b) => a.n - b.n);
       $('month-label').textContent = now.toLocaleDateString('pt-BR', { month:'long', year:'numeric' });
       $('kpis').innerHTML = `
         <div class="kpi green"><span class="label">Recebido</span><strong>${fmt(received)}</strong></div>
@@ -439,11 +475,12 @@
         <div class="kpi blue"><span class="label">Lucro previsto</span><strong>${fmt(profit)}</strong></div>
         <div class="kpi green"><span class="label">Lucro líquido do mês</span><strong>${fmt(netMonth)}</strong><span class="sub">Falta recuperar ${fmt(toRecover)} de custo</span></div>
         <div class="kpi purple"><span class="label">Este mês</span><strong>${fmt(month)}</strong></div>
-        <div class="kpi yellow"><span class="label">Parcelas em aberto</span><strong>${fmt(open.reduce((s, p) => s + moneyOrZero(p.valor), 0))}</strong><span class="sub">${open.length} ${open.length === 1 ? 'parcela' : 'parcelas'}</span></div>`;
-      $('late-count').textContent = `${late.length} em atraso`;
-      $('late-list').innerHTML = late.length
-        ? late.map(({ v, p, d }) => `<div class="late-row"><div><b>${esc(v.cliente)}</b><small>${esc(v.modelo)} · Parcela ${p.numero}/${p.total}</small></div><div class="late-value"><strong>${d}d atraso</strong><span>${fmt(p.valor)}</span></div></div>`).join('')
-        : '<div class="empty"><span>✓</span>Nenhuma cobrança atrasada</div>';
+        <div class="kpi yellow"><span class="label">Parcelas em aberto</span><strong>${fmt(open.reduce((s, p) => s + remaining(p), 0))}</strong><span class="sub">${open.length} ${open.length === 1 ? 'parcela' : 'parcelas'}</span></div>`;
+      $('late-count').textContent = `${hoje.length} para cobrar`;
+      $('late-list').innerHTML = hoje.length ? hoje.map(({ v, p, n }) => {
+        const tag = n < 0 ? `<strong>${-n}d atraso</strong>` : n === 0 ? '<strong style="color:var(--yellow)">Vence hoje</strong>' : '<strong style="color:var(--muted)">Amanhã</strong>';
+        return `<div class="late-row"><div><b>${esc(v.cliente)}</b><small>${esc(v.modelo)} · Parcela ${p.numero}/${p.total}</small><small>${p.cobrado_em ? 'Cobrado em ' + dateText(p.cobrado_em) : 'Ainda não cobrado'}</small></div><div class="late-value">${tag}<span>${fmt(remaining(p))}</span>${v.whatsapp ? `<button class="cobrar" data-charge-sale="${v.id}" data-charge-no="${p.numero}">Cobrar</button>` : ''}</div></div>`;
+      }).join('') : '<div class="empty"><span>✓</span>Nada para cobrar hoje</div>';
     }
 
     const DUE = { 'Atrasadas': d => d < 0, 'Hoje': d => d === 0, 'Em 1 dia': d => d === 1, 'Em 2 dias': d => d === 2, 'Em 3 dias': d => d === 3, 'Até 7 dias': d => d >= 0 && d <= 7 };
@@ -540,11 +577,11 @@
       const list = vendas.filter(isInstallmentSale).filter(v => !test || (v.parcelas || []).some(p => !p.pago && test(days(p.vencimento)))).sort((a, b) => (isDone(a) - isDone(b)) || ((b.ts || 0) - (a.ts || 0)));
       if (test) {
         const m = list.flatMap(v => (v.parcelas || []).filter(p => !p.pago && test(days(p.vencimento))));
-        $('installment-count').textContent = `${m.length} ${m.length === 1 ? 'parcela' : 'parcelas'} · ${fmt(m.reduce((a, p) => a + moneyOrZero(p.valor), 0))}`;
+        $('installment-count').textContent = `${m.length} ${m.length === 1 ? 'parcela' : 'parcelas'} · ${fmt(m.reduce((a, p) => a + remaining(p), 0))}`;
       } else $('installment-count').textContent = `${list.length} ${list.length === 1 ? 'contrato' : 'contratos'}`;
       $('installments-list').innerHTML = list.length ? list.map(v => {
         const [paid, total] = installmentProgress(v);
-        const rest = (v.parcelas || []).filter(p => !p.pago).reduce((s, p) => s + moneyOrZero(p.valor), 0);
+        const rest = (v.parcelas || []).reduce((s, p) => s + remaining(p), 0);
         return `<article class="accordion ${test ? 'open' : ''} ${isDone(v) ? 'done' : ''}">
           <button class="acc-head">
             <div><b>${esc(v.cliente)}</b><span>${esc(v.modelo)} · ${esc(v.pagamento)}</span></div>
@@ -553,22 +590,62 @@
           </button>
           <div class="acc-body">
             ${v.entrada > 0 ? `<div class="entry">Entrada <strong>${fmt(v.entrada)}</strong></div>` : ''}
-            ${(v.parcelas || []).filter(p => !test || (!p.pago && test(days(p.vencimento)))).map(p => `
-              <div class="parcel ${parcelClass(p)}">
+            ${(v.parcelas || []).filter(p => !test || (!p.pago && test(days(p.vencimento)))).map(p => {
+              const r = recv(p);
+              return `<div class="parcel ${parcelClass(p)}">
                 <span class="parcel-no">${p.numero}</span>
                 <div class="parcel-info">
-                  <b>${fmt(p.valor)}</b>
-                  <span>Vence ${dateText(p.vencimento)}${p.data_pagamento ? ` · Pago em ${dateText(p.data_pagamento)}` : ''}</span>
+                  <b>${fmt(p.pago ? due(p) : remaining(p))}${p.acrescimo > 0 ? ` <small>+${fmt(p.acrescimo)} multa/juros</small>` : ''}</b>
+                  <span>Vence ${dateText(p.vencimento)}${p.data_pagamento ? ` · Pago em ${dateText(p.data_pagamento)}` : ''}${!p.pago && r > 0 ? ` · Já recebido ${fmt(r)}` : ''}${!p.pago && p.cobrado_em ? ` · Cobrado ${dateText(p.cobrado_em)}` : ''}</span>
                 </div>
-                ${p.pago
-                  ? `<button class="undo" data-undo-sale="${v.id}" data-undo-no="${p.numero}">Desfazer</button>`
-                  : `<div class="row-actions">${v.whatsapp ? `<button class="cobrar" data-charge-sale="${v.id}" data-charge-no="${p.numero}">Cobrar</button>` : ''}<button class="confirm" data-pay-sale="${v.id}" data-pay-no="${p.numero}">Confirmar</button></div>`}
-              </div>`).join('')}
+                <div class="row-actions">
+                  ${!p.pago && v.whatsapp ? `<button class="cobrar" data-charge-sale="${v.id}" data-charge-no="${p.numero}">Cobrar</button>` : ''}
+                  ${!p.pago ? `<button class="confirm" data-pay-sale="${v.id}" data-pay-no="${p.numero}">Confirmar</button>` : ''}
+                  <button class="mini" data-edit-sale="${v.id}" data-edit-no="${p.numero}">Editar</button>
+                  ${(p.pago || r > 0) ? `<button class="undo" data-undo-sale="${v.id}" data-undo-no="${p.numero}">Desfazer</button>` : ''}
+                </div>
+              </div>`; }).join('')}
           </div>
         </article>`;
       }).join('') : '<div class="empty"><span>◌</span>Nenhum boleto ou parcelado</div>';
     }
-    function render() { renderDashboard(); renderSales(); renderInstallments(); }
+
+    const getGoal = () => { try { return Number(localStorage.getItem('metaMensal')) || 0; } catch { return 0; } };
+    function renderReports() {
+      const ym0 = isoToday().slice(0, 7), base = vendas.filter(v => v.status !== 'Cancelado');
+      const mr = ym => ({ from: ym + '-01', to: ym + '-31' });
+      const addM = n => iso(new Date(Number(ym0.slice(0, 4)), Number(ym0.slice(5, 7)) - 1 + n, 1, 12)).slice(0, 7);
+      const sum = (arr, f) => arr.reduce((s, v) => s + f(v), 0);
+      const mon = (ym, o) => new Date(ym + '-15T12:00:00').toLocaleDateString('pt-BR', o);
+      const goal = getGoal(), real = sum(base, v => realizedProfit(v, ym0).profit), prev = sum(base, v => expectedProfit(v, mr(ym0)));
+      const pr = goal ? Math.min(real / goal * 100, 100) : 0, pp = goal ? Math.max(Math.min(prev / goal * 100, 100 - pr), 0) : 0;
+      $('rep-month').textContent = mon(ym0, { month:'long', year:'numeric' });
+      $('goal-box').innerHTML = goal ? `<div class="bar"><i style="width:${pr}%;background:var(--green)"></i><i style="width:${pp}%;background:#22d97a55"></i></div><div style="font-size:11px;color:var(--muted);margin-top:8px">${fmt(real)} de ${fmt(goal)} · <b style="color:var(--text)">${Math.round(real / goal * 100)}%</b> · previsto +${fmt(prev)}</div>` : '<div style="font-size:11px;color:var(--muted)">Digite uma meta de lucro líquido para acompanhar o mês.</div>';
+      const ms = [-4, -3, -2, -1, 0, 1, 2].map(addM).map(ym => ({ ym, r: sum(base, v => realizedProfit(v, ym).profit), p: sum(base, v => expectedProfit(v, mr(ym))) }));
+      const max = Math.max(1, ...ms.map(x => x.r + x.p));
+      $('rep-months').innerHTML = ms.map(x => `<div class="rep-row"><span style="${x.ym === ym0 ? 'color:var(--text);font-weight:700' : ''}">${mon(x.ym, { month:'short' }).replace('.', '')}</span><div class="bar"><i style="width:${x.r / max * 100}%;background:var(--green)"></i><i style="width:${x.p / max * 100}%;background:#22d97a55"></i></div><b>${fmt(x.r)}${x.p > 0 ? `<small>+${fmt(x.p)} previsto</small>` : ''}</b></div>`).join('');
+      const g3 = 'grid-template-columns:1fr 90px 90px';
+      $('rep-tipos').innerHTML = `<div class="rep-row" style="${g3}"><span></span><b>Este mês</b><b>Total</b></div>` + ['Venda','Corrida','Empréstimo','Contrato'].map(t => { const bt = base.filter(v => (v.tipo || 'Venda') === t); return `<div class="rep-row" style="${g3}"><span style="color:var(--text)">${t}</span><b>${fmt(sum(bt, v => realizedProfit(v, ym0).profit))}</b><b>${fmt(sum(bt, v => realizedProfit(v, null).profit))}</b></div>`; }).join('');
+      const by = {};
+      base.forEach(v => (v.parcelas || []).forEach(p => {
+        const k = String(v.cliente || '').trim().toLowerCase();
+        const e = by[k] || (by[k] = { nome: v.cliente, late: 0, paidLate: 0, owed: 0 });
+        if (p.pago) { if (String(p.data_pagamento || p.vencimento) > p.vencimento) e.paidLate++; }
+        else if (days(p.vencimento) < 0) { e.late++; e.owed += remaining(p); }
+      }));
+      const rank = Object.values(by).filter(e => e.late + e.paidLate > 0).sort((a, b) => (b.late + b.paidLate) - (a.late + a.paidLate) || b.owed - a.owed).slice(0, 5);
+      $('rep-rank').innerHTML = rank.length ? rank.map(e => `<div class="rep-row" style="grid-template-columns:1fr 100px"><span><b style="text-align:left;color:var(--text);font-size:12px">${esc(e.nome)}</b><br>${e.late} em atraso · ${e.paidLate} pagas com atraso</span><b style="color:${e.owed > 0 ? 'var(--red)' : 'var(--muted)'}">${e.owed > 0 ? fmt(e.owed) : '—'}</b></div>`).join('') : '<div style="font-size:11px;color:var(--muted)">Nenhum atraso registrado. 🎉</div>';
+    }
+
+    function checkBackup() {
+      let last = null; try { last = localStorage.getItem('ultimoBackup'); } catch {}
+      const dd = last ? -days(last) : null, el = $('backup-warn');
+      if (last && dd < 7) { el.style.display = 'none'; return; }
+      $('backup-msg').textContent = last ? `Último backup há ${dd} dias. Exporte um novo.` : 'Você ainda não fez backup neste aparelho.';
+      el.style.display = 'flex';
+    }
+
+    function render() { renderDashboard(); renderSales(); renderInstallments(); renderReports(); checkBackup(); }
 
     async function load() {
       if (!db) { setSync('error', 'Não configurado'); render(); return; }
@@ -620,7 +697,7 @@
     async function confirmPayment(id, no) {
       const v = vendas.find(x => x.id === id);
       if (!v) return;
-      const parcelas = (v.parcelas || []).map(p => Number(p.numero) === Number(no) ? { ...p, pago: true, data_pagamento: isoToday() } : p);
+      const parcelas = (v.parcelas || []).map(p => Number(p.numero) === Number(no) ? { ...p, pago: true, data_pagamento: isoToday(), pagamentos: [...(p.pagamentos || []), { d: isoToday(), a: remaining(p) }] } : p);
       const status = installmentStatus(v, parcelas);
       if (await save({ id, parcelas, status })) { v.parcelas = parcelas; v.status = status; render(); notify(status === 'Quitado' ? 'Todas as parcelas quitadas!' : 'Pagamento confirmado'); }
     }
@@ -628,16 +705,17 @@
     async function undoPayment(id, no) {
       const v = vendas.find(x => x.id === id);
       if (!v) return;
-      const parcelas = (v.parcelas || []).map(p => Number(p.numero) === Number(no) ? { ...p, pago: false, data_pagamento: null } : p);
+      const parcelas = (v.parcelas || []).map(p => Number(p.numero) === Number(no) ? { ...p, pago: false, data_pagamento: null, pagamentos: [] } : p);
       const status = v.status === 'Quitado' ? 'Parcial' : installmentStatus(v, parcelas);
       if (await save({ id, parcelas, status })) { v.parcelas = parcelas; v.status = status; render(); notify('Pagamento desfeito'); }
     }
 
     function waLink(v, text) {
       let n = String(v.whatsapp || '').replace(/\D/g, '');
-      if (!n) { notify('Cliente sem WhatsApp'); return; }
+      if (!n) { notify('Cliente sem WhatsApp'); return false; }
       if (!(n.startsWith('55') && n.length > 11)) n = '55' + n;
       window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+      return true;
     }
     function chargeParcel(id, no) {
       const v = vendas.find(x => x.id === id);
@@ -645,7 +723,9 @@
       if (!p) return;
       const d = days(p.vencimento), nome = v.cliente.split(' ')[0];
       const quando = d < 0 ? `venceu em ${dateText(p.vencimento)}` : d === 0 ? 'vence hoje' : `vence em ${dateText(p.vencimento)}`;
-      waLink(v, `Olá, ${nome}! Tudo bem? Passando para lembrar da parcela ${p.numero}/${p.total} de ${fmt(p.valor)} (${v.modelo}), que ${quando}. Se já pagou, me envie o comprovante, por favor. Obrigado!`);
+      if (!waLink(v, `Olá, ${nome}! Tudo bem? Passando para lembrar da parcela ${p.numero}/${p.total} de ${fmt(remaining(p))} (${v.modelo}), que ${quando}. Se já pagou, me envie o comprovante, por favor. Obrigado!`)) return;
+      const parcelas = v.parcelas.map(x => Number(x.numero) === Number(no) ? { ...x, cobrado_em: isoToday() } : x);
+      save({ id, parcelas }).then(ok => { if (ok) { v.parcelas = parcelas; render(); } });
     }
     function chargeSale(id) {
       const v = vendas.find(x => x.id === id);
@@ -659,6 +739,8 @@
       a.download = `backup-financeiro-${isoToday()}.json`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      try { localStorage.setItem('ultimoBackup', isoToday()); } catch {}
+      checkBackup();
       notify('Backup exportado');
     }
     async function importBackup(file) {
@@ -675,6 +757,44 @@
         await load(); notify('Backup importado');
       } catch (err) { notify('Erro: ' + err.message); setSync('error', 'Erro ao importar'); }
     }
+
+    function pmCurrent() {
+      const v = vendas.find(x => x.id === $('pm-sale').value);
+      return { v, p: v && v.parcelas.find(x => Number(x.numero) === Number($('pm-no').value)) };
+    }
+    function updatePm() {
+      const { p } = pmCurrent();
+      if (!p) return;
+      const total = moneyOrZero($('pm-valor').value) + moneyOrZero($('pm-acr').value), ja = recv(p), agora = moneyOrZero($('pm-rec').value);
+      $('pm-info').innerHTML = `Total a receber <strong>${fmt(total)}</strong><br>Já recebido: ${fmt(ja)} · Falta: <b>${fmt(Math.max(total - ja - agora, 0))}</b>`;
+    }
+    function openParcel(id, no) {
+      const v = vendas.find(x => x.id === id), p = v && v.parcelas.find(x => Number(x.numero) === Number(no));
+      if (!p) return;
+      $('pm-sale').value = id; $('pm-no').value = no;
+      $('pm-title').textContent = `${v.cliente} · parcela ${p.numero}/${p.total}`;
+      $('pm-venc').value = p.vencimento; $('pm-valor').value = p.valor; $('pm-acr').value = p.acrescimo || ''; $('pm-rec').value = '';
+      updatePm();
+      $('parcel-modal').classList.add('open');
+    }
+    $('parcel-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const { v, p } = pmCurrent();
+      if (!p) return;
+      const rec = moneyOrZero($('pm-rec').value);
+      const parcelas = v.parcelas.map(x => {
+        if (Number(x.numero) !== Number(p.numero)) return x;
+        const q = { ...x, vencimento: $('pm-venc').value, valor: moneyOrZero($('pm-valor').value), acrescimo: moneyOrZero($('pm-acr').value) };
+        const prev = x.pagamentos && x.pagamentos.length ? x.pagamentos : (x.pago ? [{ d: x.data_pagamento || x.vencimento, a: due(x) }] : []);
+        q.pagamentos = rec > 0 ? [...prev, { d: isoToday(), a: rec }] : prev;
+        const quitado = recv(q) > 0 && recv(q) >= due(q) - 0.005;
+        q.pago = quitado;
+        q.data_pagamento = quitado ? ((x.pago && x.data_pagamento) || isoToday()) : null;
+        return q;
+      });
+      const status = installmentStatus(v, parcelas);
+      if (await save({ id: v.id, parcelas, status })) { v.parcelas = parcelas; v.status = status; $('parcel-modal').classList.remove('open'); render(); notify('Parcela atualizada'); }
+    });
 
     function openModal(v) {
       $('sale-form').reset();
@@ -750,7 +870,7 @@
       if (isInstallmentSale(v)) {
         const r = [];
         if (v.entrada > 0) r.push({ d: v.data, a: v.entrada });
-        (v.parcelas || []).filter(p => p.pago).forEach(p => r.push({ d: p.data_pagamento || p.vencimento, a: moneyOrZero(p.valor) }));
+        (v.parcelas || []).forEach(p => { if (p.pagamentos && p.pagamentos.length) p.pagamentos.forEach(x => r.push({ d: x.d, a: moneyOrZero(x.a) })); else if (p.pago) r.push({ d: p.data_pagamento || p.vencimento, a: due(p) }); });
         return r.sort((x, y) => String(x.d).localeCompare(String(y.d)));
       }
       return ['Pago','Quitado','Entregue'].includes(v.status) ? [{ d: v.data, a: v.valor }] : [];
@@ -771,7 +891,7 @@
     function byTipo(v) { return !tipoFilter || (v.tipo || 'Venda') === tipoFilter; }
     function expectedReceipts(v) {
       if (v.status === 'Cancelado') return [];
-      if (isInstallmentSale(v)) return (v.parcelas || []).filter(p => !p.pago).map(p => ({ d: p.vencimento, a: moneyOrZero(p.valor) })).sort((x, y) => String(x.d).localeCompare(String(y.d)));
+      if (isInstallmentSale(v)) return (v.parcelas || []).filter(p => !p.pago).map(p => ({ d: p.vencimento, a: remaining(p) })).filter(x => x.a > 0).sort((x, y) => String(x.d).localeCompare(String(y.d)));
       return ['Pendente','Parcial'].includes(v.status) ? [{ d: v.data, a: v.valor }] : [];
     }
     // lucro previsto: o que ainda vai entrar no período, depois de recuperar o custo que falta
@@ -793,6 +913,9 @@
         d.setDate(d.getDate() + 1);
       }
     }
+    const due = p => moneyOrZero(p.valor) + moneyOrZero(p.acrescimo);
+    const recv = p => (p.pagamentos && p.pagamentos.length) ? p.pagamentos.reduce((s, x) => s + moneyOrZero(x.a), 0) : (p.pago ? due(p) : 0);
+    const remaining = p => p.pago ? 0 : Math.max(due(p) - recv(p), 0);
     // </helpers>
 
     function buildInstallments() {
@@ -883,6 +1006,8 @@
       if (sale) { sale.parentElement.classList.toggle('expanded'); return; }
       const head = e.target.closest('.acc-head');
       if (head) { head.parentElement.classList.toggle('open'); return; }
+      const ed = e.target.closest('[data-edit-sale]');
+      if (ed) { openParcel(ed.dataset.editSale, ed.dataset.editNo); return; }
       const charge = e.target.closest('[data-charge-sale]');
       if (charge) { chargeParcel(charge.dataset.chargeSale, charge.dataset.chargeNo); return; }
       const pay = e.target.closest('[data-pay-sale]');
@@ -905,6 +1030,12 @@
     $('month-clear').addEventListener('click', () => { monthFilter = ''; fromDate = toDate = ''; $('month-filter').value = $('date-from').value = $('date-to').value = ''; renderSales(); });
     $('custom-days').addEventListener('input', e => { customDays = e.target.value; renderInstallments(); });
     $('btn-export').addEventListener('click', exportBackup);
+    $('backup-now').addEventListener('click', exportBackup);
+    $('pm-close').addEventListener('click', () => $('parcel-modal').classList.remove('open'));
+    $('pm-cancel').addEventListener('click', () => $('parcel-modal').classList.remove('open'));
+    ['pm-valor','pm-acr','pm-rec'].forEach(id => $(id).addEventListener('input', updatePm));
+    $('goal').value = getGoal() || '';
+    $('goal').addEventListener('input', e => { try { localStorage.setItem('metaMensal', e.target.value); } catch {} renderReports(); });
     $('btn-import').addEventListener('click', () => $('file-import').click());
     $('file-import').addEventListener('change', e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; });
 
