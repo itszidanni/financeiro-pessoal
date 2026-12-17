@@ -828,7 +828,7 @@
 
     // ── Calculadora de parcelas ──
     // Entrada em % é sobre o investimento. Parcela sempre arredondada para cima (em reais inteiros).
-    let calcSel = 0;
+    let calcSel = new Set();
     function calcBase() {
       const custo = moneyOrZero($('calc-custo').value), lucro = moneyOrZero($('calc-lucro').value), ev = moneyOrZero($('calc-ent').value);
       const ent = $('calc-ent-tipo').value === '%' ? custo * ev / 100 : ev;
@@ -841,19 +841,25 @@
       return ns.map(n => ({ n, p: b.restante > 0 ? Math.ceil(b.restante / n) : 0 }));
     }
     function renderCalc() {
-      const b = calcBase();
+      const b = calcBase(), opts = calcOptions();
+      const valid = new Set(opts.map(o => o.n));
+      [...calcSel].forEach(n => { if (!valid.has(n)) calcSel.delete(n); });
       $('calc-total-line').textContent = `Total do cliente ${fmt(b.custo + b.lucro)} · entrada ${fmt(b.ent)}`;
-      $('calc-grid').innerHTML = calcOptions().map(({ n, p }) => `<button type="button" class="filter ${n === calcSel ? 'active' : ''}" data-cn="${n}"><b>${n}x</b><br>${b.restante > 0 ? fmt(p) : '—'}</button>`).join('');
-      if ($('calc-msg-box').style.display !== 'none') $('calc-msg').value = calcMsg();
+      $('calc-grid').innerHTML = opts.map(({ n, p }) => `<button type="button" class="filter ${calcSel.has(n) ? 'active' : ''}" data-cn="${n}"><b>${n}x</b><br>${b.restante > 0 ? fmt(p) : '—'}</button>`).join('');
+      if ($('calc-msg-box').style.display !== 'none') $('calc-msg').value = calcMsg() || '';
     }
     function calcMsg() {
       const b = calcBase(), nome = $('calc-cliente').value.trim().split(' ')[0], mod = $('calc-modelo').value.trim() || 'aparelho', cond = $('calc-cond').value.toLowerCase();
-      const linhas = calcOptions().map(({ n, p }) => `• ${n}x de ${fmt(p)}`).join('\n');
+      const sel = calcOptions().filter(o => calcSel.has(o.n));
+      if (!sel.length) return null;
+      const linhas = sel.map(({ n, p }) => `• ${n}x de ${fmt(p)}`).join('\n');
       return `Olá${nome ? ', ' + nome : ''}! Segue a simulação do ${mod} (${cond}):\n\nEntrada: ${fmt(b.ent)}\n\nParcelamento:\n${linhas}\n\nFicou com alguma dúvida? É só me chamar!`;
     }
     function calcLancar() {
-      const b = calcBase(), n = calcSel || Math.floor(Number($('calc-outra').value));
-      if (!(n >= 1)) return notify('Escolha o número de parcelas');
+      const b = calcBase();
+      if (calcSel.size > 1) return notify('Para lançar, deixe só uma parcela selecionada');
+      const n = calcSel.size === 1 ? [...calcSel][0] : 0;
+      if (!(n >= 1)) return notify('Selecione o número de parcelas');
       if (!$('calc-data1').value) return notify('Informe a data da 1ª parcela');
       if (!$('calc-modelo').value.trim() || !$('calc-cliente').value.trim()) return notify('Preencha cliente e modelo');
       if (!(b.restante > 0)) return notify('Confira custo, lucro e entrada');
@@ -1122,8 +1128,17 @@
     $('calc-open').addEventListener('click', () => { $('calc-modal').classList.add('open'); renderCalc(); });
     $('calc-close').addEventListener('click', () => $('calc-modal').classList.remove('open'));
     ['calc-custo','calc-lucro','calc-ent','calc-ent-tipo','calc-outra','calc-cond','calc-modelo','calc-cliente'].forEach(id => $(id).addEventListener('input', renderCalc));
-    $('calc-grid').addEventListener('click', e => { const b = e.target.closest('[data-cn]'); if (b) { calcSel = Number(b.dataset.cn); renderCalc(); } });
-    $('calc-msg-btn').addEventListener('click', () => { $('calc-msg').value = calcMsg(); $('calc-msg-box').style.display = 'block'; });
+    $('calc-grid').addEventListener('click', e => {
+      const b = e.target.closest('[data-cn]'); if (!b) return;
+      const n = Number(b.dataset.cn);
+      calcSel.has(n) ? calcSel.delete(n) : calcSel.add(n);
+      renderCalc();
+    });
+    $('calc-msg-btn').addEventListener('click', () => {
+      const m = calcMsg();
+      if (!m) return notify('Selecione pelo menos uma parcela');
+      $('calc-msg').value = m; $('calc-msg-box').style.display = 'block';
+    });
     $('calc-copy').addEventListener('click', async () => {
       const t = $('calc-msg');
       try { await navigator.clipboard.writeText(t.value); notify('Mensagem copiada'); }
