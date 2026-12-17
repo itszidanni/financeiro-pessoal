@@ -156,6 +156,10 @@
     .month-bar{display:flex;gap:9px;margin-bottom:11px;align-items:center}
     .month-bar input{flex:1;min-width:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:10px 11px;outline:0;min-height:40px}
     .accordion.done{opacity:.55}
+    .calc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+    .calc-grid .filter{text-align:center;line-height:1.35;padding:8px 4px;font-size:11px}
+    .calc-grid .filter b{font-size:13px;color:var(--text)}
+    .calc-btn{width:40px;border:0;border-radius:9px;background:var(--surface-3);color:var(--text);font-size:18px}
     .late-value .cobrar{margin-top:6px}
     .mini{background:var(--surface-3);border:0;color:var(--muted);font-size:10px;border-radius:7px;padding:7px 8px}
     .parcel-info small{display:inline;color:var(--red);font-size:10px}
@@ -243,6 +247,7 @@
         <div class="summary" id="month-summary"></div>
         <div class="toolbar">
           <label class="search">⌕<input id="search" placeholder="Buscar cliente ou produto" autocomplete="off"></label>
+          <button class="calc-btn" id="calc-open" aria-label="Calculadora de parcelas" title="Calculadora">▦</button>
           <button class="add" id="new-sale" aria-label="Nova venda">+</button>
         </div>
         <div class="filters" id="filters">
@@ -387,6 +392,31 @@
       <div class="installment-total" id="pm-info"></div>
       <div class="form-actions"><button type="button" class="secondary" id="pm-cancel">Cancelar</button><button class="save" type="submit">Salvar</button></div>
     </form>
+  </div>
+
+  <div class="modal" id="calc-modal">
+    <div class="modal-box">
+      <div class="modal-head"><h2>Calculadora de parcelas</h2><button type="button" class="close" id="calc-close">×</button></div>
+      <div class="form-grid">
+        <div class="field"><label for="calc-cliente">Cliente</label><input id="calc-cliente" placeholder="Nome"></div>
+        <div class="field"><label for="calc-modelo">Modelo</label><input id="calc-modelo" placeholder="Ex: iPhone 15 Pro Max 256GB"></div>
+        <div class="field"><label for="calc-cond">Condição</label><select id="calc-cond"><option>Lacrado</option><option>Seminovo</option></select></div>
+        <div class="field"><label for="calc-custo">Investimento (fornecedor + motoboy)</label><input id="calc-custo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></div>
+        <div class="field"><label for="calc-lucro">Lucro líquido desejado</label><input id="calc-lucro" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></div>
+        <div class="field"><label for="calc-ent">Entrada (R$ ou %)</label>
+          <div style="display:flex;gap:6px"><input id="calc-ent" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0" style="flex:1"><select id="calc-ent-tipo" style="width:74px"><option value="R$">R$</option><option value="%">%</option></select></div>
+        </div>
+        <div class="field"><label for="calc-data1">1ª parcela em (para lançar)</label><input id="calc-data1" type="date"></div>
+      </div>
+      <div class="section-head" style="margin:16px 0 8px"><h2 style="font-size:15px">Parcelas</h2><span id="calc-total-line" style="font-size:11px"></span></div>
+      <div id="calc-grid" class="calc-grid"></div>
+      <div class="field" style="margin-top:10px"><label for="calc-outra">Outra quantidade (11 ou mais)</label><input id="calc-outra" type="number" min="11" max="60" inputmode="numeric" placeholder="Ex: 12, 18, 24"></div>
+      <div class="form-actions"><button type="button" class="secondary" id="calc-lancar">Lançar como venda</button><button type="button" class="save" id="calc-msg-btn">Enviar simulação</button></div>
+      <div id="calc-msg-box" style="display:none;margin-top:14px">
+        <textarea id="calc-msg" rows="9" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:10px;font:inherit;font-size:12px"></textarea>
+        <button type="button" class="save" id="calc-copy" style="margin-top:8px;width:100%;border:0;border-radius:9px;padding:12px;font-weight:700">Copiar mensagem</button>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -796,6 +826,56 @@
       if (await save({ id: v.id, parcelas, status })) { v.parcelas = parcelas; v.status = status; $('parcel-modal').classList.remove('open'); render(); notify('Parcela atualizada'); }
     });
 
+    // ── Calculadora de parcelas ──
+    // Entrada em % é sobre o investimento. Parcela sempre arredondada para cima (em reais inteiros).
+    let calcSel = 0;
+    function calcBase() {
+      const custo = moneyOrZero($('calc-custo').value), lucro = moneyOrZero($('calc-lucro').value), ev = moneyOrZero($('calc-ent').value);
+      const ent = $('calc-ent-tipo').value === '%' ? custo * ev / 100 : ev;
+      return { custo, lucro, ent, restante: custo + lucro - ent };
+    }
+    function calcOptions() {
+      const b = calcBase(), ns = [1,2,3,4,5,6,7,8,9,10];
+      const o = Math.floor(Number($('calc-outra').value));
+      if (o >= 11) ns.push(o);
+      return ns.map(n => ({ n, p: b.restante > 0 ? Math.ceil(b.restante / n) : 0 }));
+    }
+    function renderCalc() {
+      const b = calcBase();
+      $('calc-total-line').textContent = `Total do cliente ${fmt(b.custo + b.lucro)} · entrada ${fmt(b.ent)}`;
+      $('calc-grid').innerHTML = calcOptions().map(({ n, p }) => `<button type="button" class="filter ${n === calcSel ? 'active' : ''}" data-cn="${n}"><b>${n}x</b><br>${b.restante > 0 ? fmt(p) : '—'}</button>`).join('');
+      if ($('calc-msg-box').style.display !== 'none') $('calc-msg').value = calcMsg();
+    }
+    function calcMsg() {
+      const b = calcBase(), nome = $('calc-cliente').value.trim().split(' ')[0], mod = $('calc-modelo').value.trim() || 'aparelho', cond = $('calc-cond').value.toLowerCase();
+      const linhas = calcOptions().map(({ n, p }) => `• ${n}x de ${fmt(p)}`).join('\n');
+      return `Olá${nome ? ', ' + nome : ''}! Segue a simulação do ${mod} (${cond}):\n\nEntrada: ${fmt(b.ent)}\n\nParcelamento:\n${linhas}\n\nFicou com alguma dúvida? É só me chamar!`;
+    }
+    function calcLancar() {
+      const b = calcBase(), n = calcSel || Math.floor(Number($('calc-outra').value));
+      if (!(n >= 1)) return notify('Escolha o número de parcelas');
+      if (!$('calc-data1').value) return notify('Informe a data da 1ª parcela');
+      if (!$('calc-modelo').value.trim() || !$('calc-cliente').value.trim()) return notify('Preencha cliente e modelo');
+      if (!(b.restante > 0)) return notify('Confira custo, lucro e entrada');
+      $('calc-modal').classList.remove('open');
+      openModal();
+      $('cliente').value = $('calc-cliente').value.trim();
+      $('modelo').value = $('calc-modelo').value.trim();
+      $('custo').value = b.custo;
+      $('pagamento').value = 'Boleto';
+      $('entrada').value = b.ent;
+      $('parcelas-num').value = n;
+      $('parcela-valor').value = Math.ceil(b.restante / n);
+      $('primeira-parcela').value = $('calc-data1').value;
+      $('periodicidade').value = 'util';
+      $('dia-util').value = 5;
+      $('tipo').value = 'Venda';
+      toggleExtras();
+      updateInstallmentTotal();
+      updatePreview();
+      notify('Revise e salve a venda');
+    }
+
     function openModal(v) {
       $('sale-form').reset();
       $('sale-id').value = '';
@@ -1038,6 +1118,18 @@
     $('goal').addEventListener('input', e => { try { localStorage.setItem('metaMensal', e.target.value); } catch {} renderReports(); });
     $('btn-import').addEventListener('click', () => $('file-import').click());
     $('file-import').addEventListener('change', e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; });
+
+    $('calc-open').addEventListener('click', () => { $('calc-modal').classList.add('open'); renderCalc(); });
+    $('calc-close').addEventListener('click', () => $('calc-modal').classList.remove('open'));
+    ['calc-custo','calc-lucro','calc-ent','calc-ent-tipo','calc-outra','calc-cond','calc-modelo','calc-cliente'].forEach(id => $(id).addEventListener('input', renderCalc));
+    $('calc-grid').addEventListener('click', e => { const b = e.target.closest('[data-cn]'); if (b) { calcSel = Number(b.dataset.cn); renderCalc(); } });
+    $('calc-msg-btn').addEventListener('click', () => { $('calc-msg').value = calcMsg(); $('calc-msg-box').style.display = 'block'; });
+    $('calc-copy').addEventListener('click', async () => {
+      const t = $('calc-msg');
+      try { await navigator.clipboard.writeText(t.value); notify('Mensagem copiada'); }
+      catch { t.select(); document.execCommand('copy'); notify('Mensagem copiada'); }
+    });
+    $('calc-lancar').addEventListener('click', calcLancar);
 
     // ── Login (acesso privado) ──
     let channel = null;
