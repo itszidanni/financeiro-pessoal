@@ -596,6 +596,32 @@
       return '';
     }
     const isDone = v => (v.parcelas || []).length > 0 && v.parcelas.every(p => p.pago);
+    // Plano: o investimento é recuperado primeiro (entrada e parcelas em ordem de vencimento); o que sobra é lucro.
+    const mesAno = d => parseDate(d).toLocaleDateString('pt-BR', { month:'long', year:'numeric' });
+    function recoveryPlan(v) {
+      const custo = Math.max(moneyOrZero(v.custo), 0);
+      const items = [];
+      if (v.entrada > 0) items.push({ d: v.data, a: moneyOrZero(v.entrada), label: 'Entrada' });
+      (v.parcelas || []).slice().sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)))
+        .forEach(p => items.push({ d: p.vencimento, a: due(p), num: p.numero, pago: p.pago }));
+      let left = custo, cum = 0, quitAt = null;
+      const out = items.map(it => {
+        const inv = Math.min(left, it.a);
+        left -= inv; cum += inv;
+        if (!quitAt && custo > 0 && cum >= custo) quitAt = it;
+        return { ...it, inv, luc: it.a - inv };
+      });
+      return { out, custo, quitAt };
+    }
+    function planLine(rp, p) {
+      const it = rp.out.find(x => x.num === p.numero);
+      if (!it || rp.custo <= 0) return '';
+      const parts = [];
+      if (it.inv > 0) parts.push(`<span style="color:var(--yellow)">Investimento ${fmt(it.inv)}</span>`);
+      if (it.luc > 0) parts.push(`<span style="color:var(--green)">Lucro ${fmt(it.luc)}</span>`);
+      if (rp.quitAt && rp.quitAt === it) parts.push('<span style="color:var(--green)">✅ investimento pago aqui</span>');
+      return parts.length ? `<div style="font-size:10px;margin-top:4px">${parts.join(' · ')}</div>` : '';
+    }
     let parcelFilter = 'Todas', customDays = '';
     function parcelTest() {
       if (customDays !== '') { const n = Number(customDays); return d => d === n; }
@@ -612,6 +638,7 @@
       $('installments-list').innerHTML = list.length ? list.map(v => {
         const [paid, total] = installmentProgress(v);
         const rest = (v.parcelas || []).reduce((s, p) => s + remaining(p), 0);
+        const rp = recoveryPlan(v);
         return `<article class="accordion ${test ? 'open' : ''} ${isDone(v) ? 'done' : ''}">
           <button class="acc-head">
             <div><b>${esc(v.cliente)}</b><span>${esc(v.modelo)} · ${esc(v.pagamento)}</span></div>
@@ -619,6 +646,7 @@
             <i class="chev">⌄</i>
           </button>
           <div class="acc-body">
+            ${rp.custo > 0 ? (rp.quitAt ? `<div class="entry" style="color:var(--green)">✅ Investimento de ${fmt(rp.custo)} pago em <b style="color:var(--text)">${mesAno(rp.quitAt.d)}</b>. A partir daí, cada parcela é lucro.</div>` : `<div class="entry">Investimento de ${fmt(rp.custo)} ainda não pago pelo cronograma</div>`) : '<div class="entry">Sem investimento: tudo que entrar é lucro</div>'}
             ${v.entrada > 0 ? `<div class="entry">Entrada <strong>${fmt(v.entrada)}</strong></div>` : ''}
             ${(v.parcelas || []).filter(p => !test || (!p.pago && test(days(p.vencimento)))).map(p => {
               const r = recv(p);
@@ -626,7 +654,7 @@
                 <span class="parcel-no">${p.numero}</span>
                 <div class="parcel-info">
                   <b>${fmt(p.pago ? due(p) : remaining(p))}${p.acrescimo > 0 ? ` <small>+${fmt(p.acrescimo)} multa/juros</small>` : ''}</b>
-                  <span>Vence ${dateText(p.vencimento)}${p.data_pagamento ? ` · Pago em ${dateText(p.data_pagamento)}` : ''}${!p.pago && r > 0 ? ` · Já recebido ${fmt(r)}` : ''}${!p.pago && p.cobrado_em ? ` · Cobrado ${dateText(p.cobrado_em)}` : ''}</span>
+                  <span>Vence ${dateText(p.vencimento)}${p.data_pagamento ? ` · Pago em ${dateText(p.data_pagamento)}` : ''}${!p.pago && r > 0 ? ` · Já recebido ${fmt(r)}` : ''}${!p.pago && p.cobrado_em ? ` · Cobrado ${dateText(p.cobrado_em)}` : ''}</span>${planLine(rp, p)}
                 </div>
                 <div class="row-actions">
                   ${!p.pago && v.whatsapp ? `<button class="cobrar" data-charge-sale="${v.id}" data-charge-no="${p.numero}">Cobrar</button>` : ''}
